@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Pure Web Audio Soundboard</title>
+  <style>
+    body {
+      font-family: Arial;
+      text-align: center;
+      background: #0f172a;
+      color: white;
+      padding: 20px;
+    }
+    h1 {
+      margin-top: 20px;
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(2, 170px);
+      gap: 20px;
+      justify-content: center;
+      margin-top: 40px;
+    }
+    button {
+      padding: 20px;
+      font-size: 18px;
+      border: none;
+      background: #22c55e;
+      color: black;
+      border-radius: 12px;
+      cursor: pointer;
+      font-weight: bold;
+      transition: all 0.2s;
+    }
+    button:hover {
+      background: #4ade80;
+      transform: scale(1.05);
+    }
+    button:active {
+      transform: scale(0.95);
+    }
+    .controls {
+      margin-top: 40px;
+    }
+    input[type="range"] {
+      width: 200px;
+      cursor: pointer;
+    }
+    .status {
+      margin-top: 10px;
+      font-size: 14px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <h1>🎧 Soundboard (Web Audio API Only)</h1>
+  <div class="board">
+    <button onclick="playDog()">🐶 Dog</button>
+    <button onclick="playClap()">👏 Clap</button>
+    <button onclick="playPop()">💥 Pop</button>
+    <button onclick="playLaugh()">😂 Laugh</button>
+  </div>
+  <div class="controls">
+    <br>
+    <label>Volume: <span id="volLabel">80%</span></label><br>
+    <input type="range" min="0" max="100" step="5" id="volume" value="80">
+    <br><br>
+    <button onclick="toggleMute()" id="muteBtn">🔊 Mute</button>
+    <div class="status" id="status">Click any button to play sound</div>
+  </div>
+  <script>
+    let audioContext;
+    let gainNode;
+    let isMuted = false;
+    const volumeSlider = document.getElementById("volume");
+    const volLabel = document.getElementById("volLabel");
+    const muteBtn = document.getElementById("muteBtn");
+    const status = document.getElementById("status");
+
+    // Initialize audio on first interaction
+    function initAudio() {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        gainNode = audioContext.createGain();
+        gainNode.connect(audioContext.destination);
+        updateVolume();
+        status.textContent = "Audio initialized ✓";
+      }
+      if (audioContext.state === "suspended") {
+        audioContext.resume();
+      }
+    }
+
+    // Update volume
+    function updateVolume() {
+      const vol = volumeSlider.value / 100;
+      volLabel.textContent = volumeSlider.value + "%";
+      if (gainNode && !isMuted) {
+        gainNode.gain.value = vol;
+      }
+    }
+
+    volumeSlider.addEventListener("input", updateVolume);
+
+    // DOG SOUND - Bark with pitch drop
+    function playDog() {
+      initAudio();
+      const osc = audioContext.createOscillator();
+      const oscGain = audioContext.createGain();
+      
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(200, audioContext.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(100, audioContext.currentTime + 0.3);
+      
+      oscGain.gain.setValueAtTime(0.3, audioContext.currentTime);
+      oscGain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+      
+      osc.connect(oscGain);
+      oscGain.connect(gainNode);
+      osc.start();
+      osc.stop(audioContext.currentTime + 0.3);
+    }
+
+    // CLAP SOUND - Short noise burst
+    function playClap() {
+      initAudio();
+      const bufferSize = audioContext.sampleRate * 0.1;
+      const buffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
+      const data = buffer.getChannelData(0);
+      
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / bufferSize * 10);
+      }
+      
+      const source = audioContext.createBufferSource();
+      source.buffer = buffer;
+      source.connect(gainNode);
+      source.start();
+    }
+
+    // POP SOUND - Quick sine burst
+    function playPop() {
+      initAudio();
+      const osc = audioContext.createOscillator();
+      const oscGain = audioContext.createGain();
+      
+      osc.type = "sine";
+      osc.frequency.value = 150;
+      
+      oscGain.gain.setValueAtTime(0.5, audioContext.currentTime);
+      oscGain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+      
+      osc.connect(oscGain);
+      oscGain.connect(gainNode);
+      osc.start();
+      osc.stop(audioContext.currentTime + 0.1);
+    }
+
+    // LAUGH SOUND - Multiple tones
+    function playLaugh() {
+      initAudio();
+      const times = [0, 0.15, 0.3, 0.45];
+      const freqs = [400, 500, 450, 480];
+      
+      times.forEach((time, i) => {
+        const osc = audioContext.createOscillator();
+        const oscGain = audioContext.createGain();
+        
+        osc.type = "square";
+        osc.frequency.value = freqs[i];
+        
+        const startTime = audioContext.currentTime + time;
+        oscGain.gain.setValueAtTime(0.2, startTime);
+        oscGain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.12);
+        
+        osc.connect(oscGain);
+        oscGain.connect(gainNode);
+        osc.start(startTime);
+        osc.stop(startTime + 0.12);
+      });
+    }
+
+    // MUTE TOGGLE
+    function toggleMute() {
+      initAudio();
+      isMuted = !isMuted;
+      if (isMuted) {
+        gainNode.gain.value = 0;
+        muteBtn.textContent = "🔇 Unmute";
+        status.textContent = "Muted";
+      } else {
+        updateVolume();
+        muteBtn.textContent = "🔊 Mute";
+        status.textContent = "Sound on";
+      }
+    }
+  </script>
+</body>
+</html>
